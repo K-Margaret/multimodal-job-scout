@@ -221,3 +221,33 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.DS_Store
+.ipynb
+
+# --- Secrets & Environment ---
+.env
+.env.*
+!.env.example
+
+# --- User-Specific Configs (keep *.example.json tracked) ---
+config/sources.json
+config/criteria.json
+!config/*.example.json
+
+# --- Runtime State, Browser Session & Scraped Media ---
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Logs & Debug Artifacts ---
+logs/
+*.log
+debug_screenshots/
+playwright-report/
+test-results/
+
+# --- Local Helper Scripts / Plists with Hardcoded Mac Paths ---
+*.plist
+*.command
