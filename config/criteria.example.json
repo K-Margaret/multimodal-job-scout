@@ -1,0 +1,61 @@
+{
+  "actor_profile": {
+    "gender": "male",
+    "age": 32,
+    "playable_age_range": [28, 38],
+    "experience_level": "experienced / working actor",
+    "languages": [
+      "Hebrew (native)",
+      "English (fluent)",
+      "Spanish (conversational)"
+    ],
+    "notes": "Experienced stage and screen actor seeking lead, supporting, and substantial speaking roles in film, television, commercials, and voiceover. Skip background extra work unless it is a featured stunt or specialty role."
+  },
+  "preferences": {
+    "included_project_types": [
+      "commercial",
+      "tv_series",
+      "feature_film",
+      "indie_film",
+      "short_film",
+      "theater",
+      "web_series",
+      "voiceover"
+    ],
+    "excluded_project_types": [
+      "background_extra",
+      "unpaid_background_extra_only",
+      "adult_or_explicit_content",
+      "mlm_or_scam_agencies"
+    ],
+    "compensation": {
+      "accept_paid": true,
+      "accept_unpaid_or_expenses_only": false,
+      "unpaid_conditions": "Paid roles only, except select funded festival shorts or major film school thesis projects with a strong lead/supporting role."
+    },
+    "locations": {
+      "preferred": [
+        "Tel Aviv",
+        "Center / Gush Dan",
+        "Jerusalem"
+      ],
+      "accept_unspecified_location": true
+    }
+  },
+  "boost_signals": [
+    "Calls specifically looking for English-speaking or bilingual male actors (דובר אנגלית / English speaker)",
+    "Male roles in the 28-38 age range (young professionals, fathers, military/tech characters)",
+    "Paid commercials, TV series, or feature films with speaking lines",
+    "Voiceover or dubbing gigs in Hebrew or English"
+  ],
+  "scoring_rules": {
+    "min_relevance_score_to_notify": 7,
+    "scale": "1-10 (1-3: wrong gender/age or irrelevant; 4-5: unpaid or extra-only; 6: decent indie/student fit; 7-8: solid match for age/gender/paid speaking role; 9-10: strong match, especially paid TV/commercial or bilingual male 28-38)"
+  },
+  "output_preferences": {
+    "summary_language": "en",
+    "generate_draft_reply": true,
+    "draft_reply_language": "match_post_language",
+    "draft_reply_tone": "professional, confident, concise working actor (32 y.o., native Hebrew & fluent English)"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "sources": [
+    {
+      "id": "fb_group_example_1",
+      "platform": "facebook_group",
+      "name": "Casting & Auditions Group (Example)",
+      "url": "https://www.facebook.com/groups/1234567890/",
+      "language": "he",
+      "enabled": true
+    }
+  ]
+}
