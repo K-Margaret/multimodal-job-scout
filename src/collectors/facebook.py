@@ -9,7 +9,7 @@ from typing import Callable, Optional
 from urllib.parse import urlparse, urlunparse
 
 import requests
-from playwright.sync_api import Locator, Page, sync_playwright
+from playwright.sync_api import BrowserContext, Locator, Page, Playwright, sync_playwright
 
 
 class FacebookAuthError(RuntimeError):
@@ -51,7 +51,9 @@ def _clean_url(raw_url: str) -> str:
     return urlunparse((parsed.scheme, parsed.netloc, parsed.path, "", "", ""))
 
 
-def _extract_post_id_and_url(article: Locator, group_url: str, fallback_text: str) -> tuple[str, str]:
+def _extract_post_id_and_url(
+    article: Locator, group_url: str, fallback_text: str
+) -> tuple[str, str]:
     """Find a canonical post permalink inside the article, or fall back to a content hash."""
     clean_group = _clean_url(group_url).rstrip("/")
     links = article.locator("a[href]")
@@ -145,7 +147,11 @@ def _download_post_images(
             resp.raise_for_status()
 
             content_type = resp.headers.get("Content-Type", "").lower()
-            ext = ".png" if "png" in content_type else ".webp" if "webp" in content_type else ".jpg"
+            ext = (
+                ".png"
+                if "png" in content_type
+                else ".webp" if "webp" in content_type else ".jpg"
+            )
             out_path = tmp_dir / f"{post_id}_{len(saved_paths)}{ext}"
             out_path.write_bytes(resp.content)
             saved_paths.append(str(out_path))
@@ -170,7 +176,9 @@ def _check_page_access(page: Page, group_name: str, logger: logging.Logger) -> b
     if page.locator('input[name="email"]').count() > 0 or any(
         marker in body_text for marker in LOGIN_WALL_MARKERS
     ):
-        raise FacebookAuthError("Facebook login wall detected. Run with --login to refresh session.")
+        raise FacebookAuthError(
+            "Facebook login wall detected. Run with --login to refresh session."
+        )
 
     if any(marker in body_text for marker in PRIVATE_OR_UNAVAILABLE_MARKERS):
         logger.warning(
@@ -182,19 +190,63 @@ def _check_page_access(page: Page, group_name: str, logger: logging.Logger) -> b
     return True
 
 
+def _clear_stale_profile_locks(profile_dir: Path, logger: logging.Logger) -> int:
+    """Remove stale Chromium lock/singleton files in a closed browser profile."""
+    if not profile_dir.exists():
+        return 0
+
+    removed = 0
+    for pattern in ("Singleton*", "*.lock", "DevToolsActivePort"):
+        for path in profile_dir.glob(pattern):
+            try:
+                if path.is_symlink() or path.is_file():
+                    path.unlink(missing_ok=True)
+                    removed += 1
+            except Exception as exc:
+                logger.debug("Could not remove lock file %s: %s", path, exc)
+
+    if removed:
+        logger.info("Cleared %d stale browser lock file(s) from %s.", removed, profile_dir)
+    return removed
+
+
+def _launch_browser_context(
+    p: Playwright,
+    profile_dir: Path,
+    headless: bool,
+    logger: logging.Logger,
+    locale: Optional[str] = None,
+) -> BrowserContext:
+    """Launch a persistent browser context using system Chrome when available."""
+    launch_kwargs: dict = {
+        "user_data_dir": str(profile_dir),
+        "headless": headless,
+        "viewport": {"width": 1280, "height": 900},
+        "args": ["--disable-blink-features=AutomationControlled"],
+        "ignore_default_args": ["--enable-automation"],
+    }
+    if locale:
+        launch_kwargs["locale"] = locale
+
+    try:
+        return p.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
+    except Exception as exc:
+        logger.debug("Falling back to bundled Chromium (%s)", exc)
+        return p.chromium.launch_persistent_context(**launch_kwargs)
+
+
 def run_interactive_login(profile_dir: Path, logger: logging.Logger) -> None:
     """Opens a visible browser so the user can log into Facebook once."""
     profile_dir.mkdir(parents=True, exist_ok=True)
+    _clear_stale_profile_locks(profile_dir, logger)
     logger.info("Opening browser for manual Facebook login. Close the window when finished.")
     with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(
-            user_data_dir=str(profile_dir),
-            headless=False,
-            viewport={"width": 1280, "height": 900},
-        )
+        context = _launch_browser_context(p, profile_dir, headless=False, logger=logger)
         page = context.pages[0] if context.pages else context.new_page()
         page.goto("https://www.facebook.com/", wait_until="domcontentloaded")
-        print("\n>>> Log into Facebook in the opened browser window, then close the browser window when done. <<<\n")
+        print(
+            "\n>>> Log into Facebook in the opened browser window, then close the browser window when done. <<<\n"
+        )
         try:
             page.wait_for_event("close", timeout=0)
         except Exception:
@@ -225,11 +277,8 @@ def scrape_facebook_groups(
     seen_in_this_run: set[str] = set()
 
     with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(
-            user_data_dir=str(profile_dir),
-            headless=headless,
-            viewport={"width": 1280, "height": 900},
-            locale="he-IL",
+        context = _launch_browser_context(
+            p, profile_dir, headless=headless, logger=logger, locale="he-IL"
         )
         try:
             page = context.pages[0] if context.pages else context.new_page()
@@ -304,7 +353,9 @@ def scrape_facebook_groups(
                             continue
 
                         consecutive_seen = 0
-                        image_paths = _download_post_images(article, post_id, tmp_image_dir, logger)
+                        image_paths = _download_post_images(
+                            article, post_id, tmp_image_dir, logger
+                        )
 
                         collected.append(
                             CollectedPost(
