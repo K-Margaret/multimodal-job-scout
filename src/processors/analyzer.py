@@ -5,7 +5,7 @@ from typing import Optional
 
 from google import genai
 from google.genai import errors, types
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 MODELS_TO_TRY = [
     "gemini-3.1-flash-lite",
@@ -31,13 +31,47 @@ class OfferAnalysis(BaseModel):
     )
 
 
-def _build_config(model_name: str) -> types.GenerateContentConfig:
+def _build_thinking_config(thinking_level: str = "LOW") -> Optional[types.ThinkingConfig]:
+    """Build ThinkingConfig across both newer (thinking_level) and older (thinking_budget) google-genai SDKs."""
+    thinking_cls = getattr(types, "ThinkingConfig", None)
+    if thinking_cls is None:
+        return None
+
+    model_fields = getattr(thinking_cls, "model_fields", {})
+
+    # 1. Newer google-genai SDKs: use thinking_level (prefer ThinkingLevel enum if available)
+    if "thinking_level" in model_fields:
+        level_enum = getattr(types, "ThinkingLevel", None)
+        level_value = getattr(level_enum, thinking_level.upper(), thinking_level.upper()) if level_enum else thinking_level.upper()
+        try:
+            return thinking_cls(thinking_level=level_value)
+        except (ValidationError, TypeError, ValueError):
+            pass
+
+    # 2. Older google-genai SDKs: fall back to low token thinking_budget
+    if "thinking_budget" in model_fields:
+        try:
+            return thinking_cls(thinking_budget=512)
+        except (ValidationError, TypeError, ValueError):
+            pass
+
+    # 3. Last resort: default ThinkingConfig or None (uses model's default thinking)
+    try:
+        return thinking_cls()
+    except Exception:
+        return None
+
+
+def _build_config(model_name: str, use_thinking_config: bool = True) -> types.GenerateContentConfig:
     config_kwargs: dict = {
         "response_mime_type": "application/json",
         "response_schema": OfferAnalysis,
     }
-    if model_name.startswith("gemini-3"):
-        config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
+    if model_name.startswith(("gemini-3", "gemini-4")):
+        if use_thinking_config:
+            thinking_cfg = _build_thinking_config("LOW")
+            if thinking_cfg is not None:
+                config_kwargs["thinking_config"] = thinking_cfg
     else:
         config_kwargs["temperature"] = 0.2
 
@@ -92,27 +126,52 @@ Hebrew Post Text:
     errors_seen: list[str] = []
 
     for model_name in model_candidates:
-        try:
-            print(f"Trying model: {model_name}...", flush=True)
-            response = client.models.generate_content(
-                model=model_name,
-                contents=contents,
-                config=_build_config(model_name),
-            )
-            if not response.text:
-                raise ValueError("Empty response text from model")
+        # Try with explicit thinking config first; if rejected by SDK/API, retry once without it
+        for use_thinking in (True, False):
+            try:
+                if use_thinking:
+                    print(f"Trying model: {model_name}...", flush=True)
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=_build_config(model_name, use_thinking_config=use_thinking),
+                )
+                if not response.text:
+                    raise ValueError("Empty response text from model")
 
-            parsed = OfferAnalysis.model_validate_json(response.text)
-            print(f"Succeeded with model: {model_name}", flush=True)
-            return parsed
+                parsed = OfferAnalysis.model_validate_json(response.text)
+                print(f"Succeeded with model: {model_name}", flush=True)
+                return parsed
 
-        except errors.APIError as exc:
-            msg = f"{model_name} -> APIError {exc.code}: {exc.message}"
-            print(f"Warning: {msg}", flush=True)
-            errors_seen.append(msg)
-        except Exception as exc:
-            msg = f"{model_name} -> {type(exc).__name__}: {exc}"
-            print(f"Warning: {msg}", flush=True)
-            errors_seen.append(msg)
+            except (ValidationError, TypeError) as exc:
+                if use_thinking:
+                    print(
+                        f"Note: {model_name} rejected ThinkingConfig ({type(exc).__name__}); retrying with default thinking...",
+                        flush=True,
+                    )
+                    continue
+                msg = f"{model_name} -> {type(exc).__name__}: {exc}"
+                print(f"Warning: {msg}", flush=True)
+                errors_seen.append(msg)
+                break
+
+            except errors.APIError as exc:
+                # If the API rejects thinking_level / thinking_budget for a specific model, retry without thinking_config
+                if use_thinking and exc.code == 400 and "thinking" in str(exc.message).lower():
+                    print(
+                        f"Note: {model_name} API rejected thinking_config; retrying without it...",
+                        flush=True,
+                    )
+                    continue
+                msg = f"{model_name} -> APIError {exc.code}: {exc.message}"
+                print(f"Warning: {msg}", flush=True)
+                errors_seen.append(msg)
+                break
+
+            except Exception as exc:
+                msg = f"{model_name} -> {type(exc).__name__}: {exc}"
+                print(f"Warning: {msg}", flush=True)
+                errors_seen.append(msg)
+                break
 
     raise RuntimeError("All models failed:\n" + "\n".join(errors_seen))
