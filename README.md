@@ -39,8 +39,8 @@ It can be configured in minutes to hunt for **any type of job or opportunity** (
 ```text
 multimodal-job-scout/
 ├── config/
-│   ├── criteria.json         # Your target job criteria, keywords, and preferences
-│   └── sources.json         # List of Facebook groups to monitor
+│   ├── criteria.example.json  # Example target job criteria & scoring rules
+│   └── sources.example.json   # Example list of Facebook groups to monitor
 ├── scripts/                 # Double-clickable .command launchers for macOS
 ├── src/
 │   ├── collectors/
@@ -95,13 +95,22 @@ TELEGRAM_CHAT_ID=your_telegram_chat_id_here
 ```
 
 ### 4. Customize What Jobs You Want
+Copy the example configuration files to create your personal local configs:
 
-1. **Add your Facebook groups** in `config/sources.json`:
-* Set `"url"` to each group's URL and `"enabled": true`.
+```bash
+cp config/sources.example.json config/sources.json
+cp config/criteria.example.json config/criteria.json
+```
+1. Add your Facebook groups in config/sources.json:
+
+- Set "url" to each group's URL and "enabled": true.
+
+2. Define your target roles and filters in config/criteria.json:
+
+- Update your role description, skills, location, experience level, languages, and dealbreakers so the AI only alerts you on relevant matches.
 
 
-2. **Define your target roles and filters** in `config/profile.json`:
-* Update your role description, skills, location, experience level, languages, and dealbreakers so the AI only alerts you on relevant matches.
+*(Make sure `config/sources.json` and `config/criteria.json` are listed in your `.gitignore`—and match the exact filenames `src/main.py` loads—so personal configs stay private on each user's Mac.)*
 
 
 
